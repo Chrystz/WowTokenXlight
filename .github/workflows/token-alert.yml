@@ -1,0 +1,51 @@
+name: WoW Token alert (US)
+
+on:
+  schedule:
+    # Every 15 min. Public repo = free/unlimited. Private repo: use "*/30 * * * *"
+    # to stay inside the 2,000 free Actions minutes/month (each run bills as 1 min).
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "Send a test push with the current price"
+        type: boolean
+        default: false
+
+concurrency:
+  group: token-alert
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+
+      # Alert state (so you get one push per threshold cross, not one every run)
+      - name: Restore state
+        uses: actions/cache/restore@v4
+        with:
+          path: state
+          key: token-state-${{ github.run_id }}
+          restore-keys: token-state-
+
+      - name: Check price
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          LOW_THRESHOLD: ${{ vars.LOW_THRESHOLD }}
+          HIGH_THRESHOLD: ${{ vars.HIGH_THRESHOLD }}
+        run: python3 token_alert.py ${{ inputs.test && '--test' || '' }}
+
+      - name: Save state
+        if: ${{ !inputs.test }}
+        uses: actions/cache/save@v4
+        with:
+          path: state
+          key: token-state-${{ github.run_id }}
